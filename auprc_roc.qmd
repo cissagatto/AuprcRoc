@@ -1,0 +1,3220 @@
+---
+title: "Multilabel_Roc_Auprc"
+author:
+  - name: "Professor Elaine Cecília Gatto - Cissa"
+    affiliation: "Universidade Federal de Lavras (UFLA)"
+    email: "elainececiliagatto@gmail.com"
+    orcid: "0000-0002-3322-6407"
+    corresponding: true
+toc: true
+toc-title: "Summary"
+toc-location: left
+format:
+  html:
+    theme: slate
+    light: false
+    dark: slate
+    toc: true
+    toc-location: left
+  pdf:
+    geometry: "top=1.5cm, left=1.5cm, right=1.5cm, bottom=3cm"
+---
+
+
+# MULTILABEL AUPRC AND ROC CURVES
+
+If you identify any errors in this material - whether conceptual, typographical, or otherwise - please contact us. Your collaboration is very welcome: elainececiliagatto@gmail.com
+
+This material and code were developed by Professor Elaine Cecília Gatto (Cissa), a professor in the Department of Applied Computing (DAC) at the Institute of Exact and Earth Sciences (ICET) of the Federal University of Lavras (UFLA).
+
+The development benefited from the guidance and collaboration of Professors Ricardo Cerri, from the Institute of Mathematical and Computer Sciences (ICMC) of the University of São Paulo (USP), São Carlos Campus, and Mauri Ferrandin, from the Department of Control, Automation and Computer Engineering of the Federal University of Santa Catarina (UFSC), Blumenau Campus.
+
+
+## 1. Multilabel Cunfusion Matrix
+
+**Positive condition (P):** the number of actual positive cases in the data, that is, the instance is originally positive for the class;
+
+**Negative condition (N):** the number of actual negative cases in the data, that is, the instance is originally negative for the class;
+
+**True Positive (TP):** number of instances of the positive class correctly classified, that is, the class is 1 and the model predicted 1;
+
+**True Negative (TN):** number of instances of the negative class correctly classified, that is, the class is 0 and the model predicted 0;
+
+**False Positive (FP):** number of instances where the true class is negative but were incorrectly classified, that is, as belonging to the positive class (the class is 0 but the model predicted 1);
+
+**False Negative (FN):** number of instances originally belonging to the positive class that were incorrectly predicted, that is, as belonging to the negative class (the class is 1 but the model predicted 0).
+
+![Figure 1: Matrix Confusion (from wikipedia)](matrix.png "matrix confusion"){#1 .Figure fig-alt="matrix confusion" fig-align="center"}
+
+### 1.1. Computing Step-by-Step
+
+Open csvs:
+
+```{python}
+#| echo: false
+import sys
+import platform
+import os
+import pandas as pd
+import numpy as np
+from sklearn import metrics
+from sklearn.metrics import (roc_auc_score, 
+                             precision_recall_curve,
+                             roc_curve, 
+                             average_precision_score,
+                             auc,
+                             RocCurveDisplay)
+
+```
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-real/GnegativeGO-results-lcc/Split-1/y_true.csv")
+pred = pd.read_csv("~/AuprcRoc/data-real/GnegativeGO-results-lcc/Split-1/y_proba.csv")
+```
+
+True Labels ($Y$)
+
+```{python}
+print(true)
+```
+
+Predict Labels ($\hat{Y}$)
+
+```{python}
+print(pred)
+```
+
+Calculate the total number of instances.
+
+```{python}
+print(len(true))
+print(len(pred))
+```
+
+Calculate the total number of labels.
+
+```{python}
+print(len(true.columns))
+print(len(pred.columns))
+```
+
+Calculate the number of positive and negative instances.
+
+```{python}
+def count_labels(df):
+    """
+    Counts the total number of 0s and 1s in an array, list, 
+    or Series of binary values.
+    
+    Parameters:
+    -----------
+    data : pd.DataFrame
+    Values containing 0s and 1s.
+    
+    Returns:
+    --------
+    pd.DataFrame : table with the counts of zeros and ones.
+    """
+    counts = pd.DataFrame({
+        'zeros': (df == 0).sum(),
+        'ones': (df == 1).sum()
+    })
+    return counts
+```
+
+True labels ($Y$)
+
+```{python}
+count_labels(true)
+```
+
+Predict labels ($\hat{Y}$)
+
+```{python}
+count_labels(pred)
+```
+
+Now that we have the predicted labels $\hat{Y}$ and the true labels $Y$ loaded, we need to confirm some information and save it for later use. What we need to do now is confirm when, in each instance, the true labels are true or false, and the predicted labels are true or false, that is:
+
+$$
+\text{if} 
+\begin{cases} 
+Y = 1 & \text{then } Y' = 1 \quad \text{otherwise } Y' = 0 \\
+Y = 0 & \text{then } Y' = 1 \quad \text{otherwise } Y' = 0 \\
+\hat{Y} = 1 & \text{then } \hat{Y}' = 1 \quad \text{otherwise } \hat{Y}' = 0 \\
+\hat{Y} = 0 & \text{then } \hat{Y}' = 1 \quad \text{otherwise } \hat{Y}' = 0
+\end{cases}
+$$
+
+where $Y'$ (true) and $\hat{Y}'$ (pred) are the resulting values corresponding to $Y$ and $\hat{Y}$. In Python we can do the following.
+
+**Computing** $Y == 1$**?**
+
+If $Y == 1$ then $Y' = 1$, otherwise $Y' = 0$. True label is equal to 1?. Each position receives 1 if the corresponding value in true data frame is 1, and 0 otherwise.
+
+```{python}
+true_1 = pd.DataFrame(
+    np.where(true == 1, 1, 0),
+    index=pred.index,
+    columns=pred.columns
+)
+print(true_1)
+```
+
+**Computing** $Y'==0$**?**
+
+if $Y == 0$ then $Y' = 1$, otherwise $Y' = 0$. True label is equal to 0?. Each position receives 1 if the corresponding value in true dataframe is 0, and 0 otherwise.
+
+```{python}
+true_0 = pd.DataFrame(
+    np.where(true == 0, 1, 0),
+    index=pred.index,
+    columns=pred.columns
+)
+print(true_0)
+```
+
+**Computing** $\hat{Y}'==1$**?**
+
+If $\hat{Y}== 1$ then $\hat{Y}'= 1$, otherwise $\hat{Y}'= 0$. Predict label is equal to 1?. Each position receives 1 if the corresponding value in pred dataframe is 1, and 0 otherwise.
+
+```{python}
+pred_1 = pd.DataFrame(
+    np.where(pred == 1, 1, 0),
+    index=pred.index,
+    columns=pred.columns
+)
+print(pred_1)
+```
+
+**Computing** $\hat{Y}==0$**?**
+
+if $\hat{Y}== 0$ then $\hat{Y}' = 1$, otherwise $\hat{Y}' = 0$. Predict label is equal to 0? Each position receives 1 if the corresponding value in pred dataframe is 0, and 0 otherwise.
+
+```{python}
+pred_0 = pd.DataFrame(
+    np.where(pred == 0, 1, 0),
+    index=pred.index,
+    columns=pred.columns
+)
+print(pred_0)
+```
+
+We can also calculate the total for each label:
+
+Total true_0
+
+```{python}
+total_true_1 = pd.DataFrame(true_1.sum(axis=0), columns=['sum'])
+print(total_true_1)
+```
+
+Total true_1
+
+```{python}
+total_true_0 = pd.DataFrame(true_0.sum(axis=0), columns=['sum'])
+print(total_true_0)
+```
+
+Total pred_1
+
+```{python}
+total_pred_1 = pd.DataFrame(pred_1.sum(axis=0), columns=['sum'])
+print(total_pred_1)
+```
+
+Total pred_0
+
+```{python}
+total_pred_0 = pd.DataFrame(pred_0.sum(axis=0), columns=['sum'])
+print(total_pred_0)
+```
+
+Data frame with all
+
+```{python}
+matrix_totals = pd.concat(
+    [total_true_0, total_true_1, total_pred_0, total_pred_1],
+    axis=1
+)
+matrix_totals.columns = ["total_true_0", "total_true_1", 
+"total_pred_0", "total_pred_1"]
+print(matrix_totals)
+```
+
+Now that we have the values of $Y'$ and $\hat{Y}'$, we can calculate the number of true positives, true negatives, false positives, and false negatives, which make up the confusion matrix. Let's consider that the positive class is 1 and the negative class is 0. We can summarize as follows:
+
+$$ 
+\text{if}
+\begin{cases} 
+TPi = ((Y'==1) \text{AND} (\hat{Y'}==1)) & \text{then } 1 \quad \text{otherwise } 0 \\
+TNi = ((Y'==0) \text{AND} (\hat{Y'}==0)) & \text{then } 1 \quad \text{otherwise } 0 \\
+FPi = ((Y'==0) \text{AND} (\hat{Y'}==1)) & \text{then } 1 \quad \text{otherwise } 0 \\
+FNi = ((Y'==1) \text{AND} (\hat{Y'}==0)) & \text{then } 1 \quad \text{otherwise } 0 \\
+\end{cases}
+$$
+
+The following figure presents several ways to represent the confusion matrix:
+
+-   *True Positive*: The model predicted 1 and the correct answer is 1
+
+```{python}
+TPi = np.where((true_1 & pred_1), 1, 0)
+TPi
+```
+
+-   *True Negative*: The model predicted 0 and the correct answer is 0
+
+```{python}
+TNi = np.where((true_0 & pred_0), 1, 0)
+TNi
+```
+
+-   *False Positive*: The model predicted 1 and the correct answer is 0.
+
+```{python}
+FPi = np.where((true_0 & pred_1), 1, 0)
+FPi
+```
+
+-   *False Negative*: The model predicted 0 and the correct answer is 1
+
+```{python}
+FNi = np.where((true_1 & pred_0), 1, 0)
+FNi
+```
+
+Now let's calculate the totals for each label:
+
+$$
+TP_l = \sum_{i=1}^{m} TP_i
+$$
+
+$$
+TN_l = \sum_{i=1}^{m} TN_i
+$$
+
+$$
+FP_l = \sum_{i=1}^{m} FP_i
+$$
+
+$$
+FN_l = \sum_{i=1}^{m} FN_i
+$$
+
+-   Total of true positives
+
+```{python}
+TPl = TPi.sum(axis=0) 
+TPl
+```
+
+-   Total of true negatives
+
+```{python}
+TNl = TNi.sum(axis=0)
+TNl
+```
+
+-   Total of false positives
+
+```{python}
+FPl = FPi.sum(axis=0)
+FPl
+```
+
+-   Total of false negatives
+
+```{python}
+FNl = FNi.sum(axis=0) 
+FNl
+```
+
+-   Concatenating
+
+```{python}
+matrix_confusion_per_labels = pd.DataFrame({
+    "TP": TPl,
+    "TN": TNl,
+    "FP": FPl,
+    "FN": FNl
+})
+print(matrix_confusion_per_labels)
+```
+
+We can also calculate the percentage for each label by dividing the values by the total number of instances:
+
+```{python}
+matrix_confusion_per_labels_percent = (matrix_confusion_per_labels / len(true)) * 100
+print(matrix_confusion_per_labels_percent.round(2))
+
+```
+
+Now we can calculate the number of correct and incorrect answers (as well as the percentage) and combine all the information into a single table.
+
+-   Calculating the total number of correct classified labels.
+
+```{python}
+correct = matrix_confusion_per_labels['TP'] + matrix_confusion_per_labels['TN']
+correct
+```
+
+-   Calculating the total number of wrong classified labels.
+
+```{python}
+wrong = matrix_confusion_per_labels['FP'] + matrix_confusion_per_labels['FN']
+wrong
+```
+
+### 1.2. More optimized calculation
+
+Or we can do something simpler and more direct, as shown below!
+
+-   Check that the two Data Frames have the same columns and size.
+
+```{python}
+assert list(true.columns) == list(pred.columns), "As colunas de y_true e y_pred devem ser idênticas!"
+assert true.shape == pred.shape, "Os DataFrames devem ter o mesmo formato!"
+```
+
+-   Function to calculate TP, TN, FP, FN per column
+
+```{python}
+def confusion_per_label(y_true_col, y_pred_col):
+    arr_y_true = np.array(y_true_col)
+    arr_y_pred = np.array(y_pred_col)
+    TP = int(((arr_y_true == 1) & (arr_y_pred == 1)).sum())
+    TN = int(((arr_y_true == 0) & (arr_y_pred == 0)).sum())
+    FP = int(((arr_y_true == 0) & (arr_y_pred == 1)).sum())
+    FN = int(((arr_y_true == 1) & (arr_y_pred == 0)).sum())
+    return TP, TN, FP, FN
+```
+
+-   Concatenating and computing the percentage for each label by dividing the values by the total number of instances:
+
+```{python}
+results = []
+m = len(true)  # total de instâncias por rótulo
+
+for col in true.columns:
+    TP, TN, FP, FN = confusion_per_label(true[col], pred[col])
+    
+    certos = TP + TN
+    errados = FP + FN
+
+    percentCertos = certos / m * 100
+    percentErrados = errados / m * 100
+
+    results.append({
+        "Class": col,
+        "TP": TP,
+        "TN": TN,
+        "FP": FP,
+        "FN": FN,
+        "Correct": certos,
+        "Wrong": errados,
+        "%Correct": percentCertos,
+        "%Wrong": percentErrados
+    })
+matriz_confusao_1 = pd.DataFrame(results)
+print(matriz_confusao_1.round(2).to_string(index=False))
+
+```
+
+## 2. Computing metrics from confusion matrix
+
+*True positive rate (TPR or Recall):* probability of detection, or sensibility. Measures the ability of the test/model to correctly detect positives (true positives among all actual positives).
+
+$$TPR (recall - sensibility) = \frac{\text{TP}}{\text{TP} + \text{FN}}$$
+
+*True negative rate (TNR):* specificity. It measures the ability of the test/model to correctly identify the negatives (true negatives among all actual negatives).
+
+$$ TNR (specificity) = \frac{\text{TN}}{\text{TN} + \text{FP}}$$
+
+*False Positive rate (FPR):* probability of false alarm. The proportion of true negatives that were incorrectly classified as positives.
+
+$$ FPR = \frac{\text{FP}}{\text{FP} + \text{TN}}$$
+
+*False Negative rate (FNR):* miss rate. The proportion of true positives that were incorrectly classified as negatives.
+
+$$ FNR = \frac{\text{FN}}{\text{FN} + \text{TP}}$$
+
+```{python}
+results = []
+m = len(true)
+
+for col in true.columns:
+    TP, TN, FP, FN = confusion_per_label(true[col], pred[col])
+    sensitivity = TP / (TP + FN) if (TP + FN) > 0 else 0
+    specificity = TN / (TN + FP) if (TN + FP) > 0 else 0
+    fpr = FP / (FP + TN) if (FP + TN) > 0 else 0
+    fnr = FN / (FN + TP) if (FN + TP) > 0 else 0
+    P = TP + FN
+    N = TN + FP
+
+    results.append({
+        "Class": col,
+        "P": round(P, 3),
+        "N": round(N, 3),
+        "TP": TP,
+        "TN": TN,
+        "FP": FP,
+        "FN": FN,
+        "TPR": round(sensitivity * 100, 2),
+        "TNR": round(specificity * 100, 2), 
+        "FPR": round(fpr * 100, 2), 
+        "FNR": round(fnr * 100, 2) 
+    })
+matriz_confusao_2 = pd.DataFrame(results)
+print(matriz_confusao_2.round(2).to_string(index=False))
+```
+
+*Informedness (BM):* also called Bookmaker Informedness or Youden's J statistic, measures how well the classifier is informed about the distinction between classes.
+
+$$ BM = TPR + TNR −1 $$
+
+*Prevalence:* it measures the proportion of true positive cases in the total sample. It represents how frequent the positive class is within the dataset.
+
+$$ Prevalence = \frac{P}{P+N} $$
+
+*Prevalence Threshold (PT):* a metric derived from ROC curves that represents the point at which the benefits and costs of predicting positive or negative are balanced.
+
+$$PT = \frac{\sqrt{TPR \times FPR} - FPR}{TPR - FPR}$$
+
+*Positive likelihood ratio (LR+):* it measures how much more likely a positive result is when the true class is positive compared to when the true class is negative.
+
+$$LR+ = \frac{TPR}{PR} $$
+
+*Negative likelihood ratio (LR-):* it measures how much more likely a negative result is when the true class is positive compared to when the true class is negative.
+
+$$ LR− = \frac{FNR}{TNR}⁠ $$
+
+*Diagnostic odds ratio (DOR):* it measures the overall effectiveness of a test or model in distinguishing between positive and negative true classes. It represents the ratio of the odds of a positive result in true positives to the odds of a positive result in true negatives.
+
+$$ DOR = \frac{LR+}{LR-} $$
+
+*False discovery rate (FDR):* it measures the proportion of positive predictions that are actually incorrect. It indicates how often a positive prediction corresponds to a false positive.
+
+$$ FDR = \frac{FP}{TP + FP} = 1 - \text{PPV} $$
+
+*Positive predictive value (PPV or Precision):* it measures the proportion of positive predictions that are truly positive. It indicates how reliable a positive prediction is.
+
+$$ PVV (precision) = \frac{TP}{TP+FP} = 1 - FDR$$
+
+*Negative predictive value (NPV):* it measures the proportion of negative predictions that are actually correct. It indicates how often a negative prediction corresponds to a true negative.
+
+$$ NPV = \frac{TN}{TN + FN} = 1 - \text{FOR} $$
+
+*False omission rate (FOR):* it measures the proportion of negative predictions that are actually positive. It indicates how often a negative prediction is incorrect.
+
+$$ FOR = \frac{FN}{TN+FN} = 1 - NPV$$
+
+*Accuracy (ACC):* it measures the overall proportion of correct predictions (both positive and negative) among all evaluated cases. It indicates how often the model makes the correct prediction.
+
+$$ ACC = \frac{TP + TN}{P + N} = \frac{TP + TN}{TP + TN + FP + FN} $$
+
+*Balanced accuracy (BA):* it measures the average of the true positive rate (sensitivity) and the true negative rate (specificity). It balances the model’s performance on both positive and negative classes, making it more reliable when classes are imbalanced.
+
+$$ BA = \frac{\text{TPR} + \text{TNR}}{2} $$
+
+*F1 score:* it measures the harmonic mean between precision (PPV) and recall (TPR). It balances both false positives and false negatives, providing a single score that reflects overall classification performance on the positive class.
+
+$$ F1 = \frac{2 \times \text{PPV} \times \text{TPR}}{\text{PPV} + \text{TPR}} = \frac{2 \times TP}{2TP + FP + FN} $$
+
+*Fowlkes–Mallows index (FM):* it measures the geometric mean between precision (PPV) and recall (TPR). It indicates how well the model balances true positives relative to both false positives and false negatives.
+
+$$FM = \sqrt{\text{PPV} \times \text{TPR}} $$
+
+*Matthews Correlation Coefficient (MCC):* it measures the overall quality of binary classifications by considering all parts of the confusion matrix. It behaves like a correlation coefficient between true and predicted labels, producing values from −1 (total disagreement) to +1 (perfect prediction).
+
+$$
+\phi \text{ (MCC)} =
+\sqrt{TPR \times TNR \times PPV \times NPV}
+-
+\sqrt{FNR \times FPR \times FOR \times FDR}
+$$
+
+*Threat score (TS):* also known as the Critical Success Index (CSI) or Jaccard Index — measures the proportion of correctly predicted positive cases (true positives) out of all instances where a positive condition was either predicted or actually present. It provides a balanced evaluation of performance by penalizing both false alarms (false positives) and misses (false negatives), making it particularly useful for rare event prediction tasks such as weather forecasting, fault detection, or medical diagnosis.
+
+$$ TS = CSI = J = \frac{TP}{TP + FN + FP} $$ ⁠
+
+```{python}
+results_3 = []
+m = len(true)
+
+for col in true.columns:
+    # Basics 
+    TP, TN, FP, FN = confusion_per_label(true[col], pred[col])
+    TPR = TP / (TP + FN) if (TP + FN) > 0 else 0
+    FPR = FP / (FP + TN) if (FP + TN) > 0 else 0
+    TNR = TN / (TN + FP) if (TN + FP) > 0 else 0
+    P = TP + FN
+    N = TN + FP
+    
+    BM = TPR + TNR - 1
+    prevalence = P / (P + N) if (P + N) > 0 else np.nan
+    
+    FNR = 1 - TPR
+
+    # PPV (Precision) and FDR
+    PPV = TP / (TP + FP) if (TP + FP) > 0 else np.nan
+    FDR = 1 - PPV if not np.isnan(PPV) else np.nan
+
+    # NPV and FOR
+    NPV = TN / (TN + FN) if (TN + FN) > 0 else np.nan
+    FOR = 1 - NPV if not np.isnan(NPV) else np.nan
+
+    # Likelihood Ratios and DOR
+    LR_plus  = TPR / FPR if FPR > 0 else np.nan
+    LR_minus = FNR / TNR if TNR > 0 else np.nan
+    DOR = LR_plus / LR_minus if (LR_minus and LR_minus > 0) else np.nan
+    
+    ACC = (TP + TN) / (TP + TN + FP + FN) if (TP + TN + FP + FN) > 0 else np.nan
+    BA = (TPR + TNR) / 2
+    F1 = (2 * PPV * TPR) / (PPV + TPR) if (PPV + TPR) > 0 else np.nan
+    FM = np.sqrt(PPV * TPR) if (PPV > 0 and TPR > 0) else 0
+    MCC = np.sqrt(TPR * TNR * PPV * NPV) - np.sqrt(FNR * FPR * FOR * FDR)
+    TS = TP / (TP + FN + FP) if (TP + FN + FP) > 0 else 0
+
+    results_3.append({
+        "Class": col,
+        "BM": round(prevalence, 3),
+        "Prev.": round(prevalence, 3),
+        "FNR": round(FNR, 3),
+        "PPV": round(PPV, 3),
+        "FDR": round(FDR, 3),
+        "NPV": round(NPV, 3),
+        "FOR": round(FOR, 3),
+        "LR+": round(LR_plus, 3),
+        "LR-": round(LR_minus, 3),
+        "DOR": round(DOR, 3),
+        "ACC": round(ACC, 3),
+        "BA": round(BA, 3),
+        "F1": round(F1, 3),
+        "FM": round(FM, 3),
+        "MCC": round(MCC, 3),
+        "TS": round(TS, 3),
+    })
+
+matriz_confusao_3 = pd.DataFrame(results_3)
+print(matriz_confusao_3.round(3).to_string(index=False))
+
+```
+
+## 3. Roc Curves
+
+A ROC curve (Receiver Operating Characteristic) shows the relationship between the TPR (True Positive Rate) = Sensitivity and FPR (False Positive Rate) = 1 − Specificity for different decision thresholds. It is useful for evaluating the overall performance of the model in distinguishing between positives and negatives, regardless of a specific cutoff point.
+
+```{python}
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.metrics import roc_curve, auc, roc_auc_score
+
+# computing for only one class
+true_c = true.iloc[:, :1]
+pred_c = pred.iloc[:, :1]
+fpr, tpr, thresholds = metrics.roc_curve(true_c.values,
+                                         pred_c.values)
+auc = metrics.auc(fpr, tpr)
+print("FPR\n\n", fpr)
+print("\n\nTPR\n\n", tpr)
+print("\n\nThresholds\n\n", thresholds)
+print("\n\nAUC\n\n", auc)
+
+```
+
+Compute for all Classes!
+
+```{python}
+import matplotlib.pyplot as plt
+from sklearn.metrics import roc_curve, roc_auc_score
+
+roc_results = []
+plt.figure(figsize=(7, 6))
+
+for col in true.columns:
+    y_true = true[col]
+    y_score = pred[col]
+    fpr, tpr, thresholds = roc_curve(y_true, y_score)
+    auc = roc_auc_score(y_true, y_score)
+
+    # Armazena resultados
+    roc_results.append({
+        'Class': col,
+        'AUC': auc,
+    })
+
+    # Plota curva
+    plt.plot(fpr, tpr, label=f"{col} (AUC = {auc:.3f})")
+
+# Linha de referência (aleatório)
+plt.plot([0, 1], [0, 1], 'k--', label='Random')
+
+plt.xlabel('False Positive Rate (1 - Specificity)')
+plt.ylabel('True Positive Rate(Sensitivity)')
+plt.title('ROC Curve by Class')
+plt.legend()
+plt.grid(True)
+plt.show()
+```
+
+Values:
+
+```{python}
+roc_df = pd.DataFrame(roc_results)
+print(roc_df)
+```
+
+Now we can compute other types of ROC curves:
+
+-   micro: calculate metrics globally by considering each element of the label indicator matrix as a label. Consider all classes at once, weighting them by the number of samples.
+
+-   macro: calculate metrics for each label, and find their unweighted mean. This does not take label imbalance into account. Calculates the simple average of the ROC curves for each class.
+
+-   weighted: calculate metrics for each label, and find their average, weighted by support (the number of true instances for each label).
+
+-   samples: calculate metrics for each instance, and find their average.
+
+```{python}
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.metrics import roc_curve, auc, roc_auc_score
+
+roc_auc_macro = roc_auc_score(true, pred, average='macro')
+roc_auc_micro = roc_auc_score(true, pred, average='micro')
+roc_auc_weighted = roc_auc_score(true, pred, average='weighted')
+roc_auc_samples = roc_auc_score(true, pred, average='samples')
+
+print(f"Macro AUC: {roc_auc_macro:.3f}")
+print(f"Micro AUC: {roc_auc_micro:.3f}")
+print(f"Weighted AUC: {roc_auc_weighted:.3f}")
+print(f"Samples AUC: {roc_auc_samples:.3f}")
+```
+
+And plot the ROC curves:
+
+```{python}
+fpr_micro, tpr_micro, _ = roc_curve(true.values.ravel(), pred.values.ravel())
+
+all_fpr = np.unique(np.concatenate([roc_curve(true[col], 
+pred[col])[0] for col in true.columns]))
+
+mean_tpr = np.zeros_like(all_fpr)
+
+for col in true.columns:
+    fpr, tpr, _ = roc_curve(true[col], pred[col])
+    mean_tpr += np.interp(all_fpr, fpr, tpr)
+
+mean_tpr /= len(true.columns)
+
+plt.figure(figsize=(7, 6))
+plt.plot(fpr_micro, tpr_micro, label=f"Micro-average (AUC = {roc_auc_micro:.3f})", 
+color="deeppink", 
+linewidth=2)
+plt.plot(all_fpr, mean_tpr, 
+label=f"Macro-average (AUC = {roc_auc_macro:.3f})", 
+color="navy", linewidth=2)
+plt.plot([0, 1], [0, 1], 'k--', label='Random')
+
+plt.xlabel("False Positive Rate (1 - Specificity)")
+plt.ylabel("True Positive Rate (Sensitivity)")
+plt.title("Micro and Macro ROC Curves")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+```
+
+**Micro-Averaged in the code:** This line flattens (ravels) all the values in your DataFrame – that is, it treats all classes together as if they were a single large vector of binary decisions (a global "one-vs-all"). Interpretation: Each 0/1 value of each label becomes an observation. It's as if you were evaluating all the model's predictions together, without separating them by class. The result is the Micro-average ROC auc curve. It is used to give proportional weight to the number of samples (classes with more positive examples influence the result more).
+
+**Macro-Averaged in the code:** It collects all possible FPR (False Positive Rate) values for each class and combines them into a single vector (all_fpr). For each class, it interpolates the corresponding TPR (True Positive Rate). Then, it averages these TPRs across the classes. Interpretation: each class has the same weight (regardless of how many examples it has). The result is the Macro-average ROC curve.
+
+**Macro-Averaged Definition**
+
+Obtaining the macro-average requires computing the metric independently for each class and then taking the average over them, hence treating all classes equally a priori. We first aggregate the true/false positive rates per class:
+
+$$ TPR = \frac{1}{C} \sum_c \frac{TP_c}{TP_c + FN_c} \, ;$$
+
+$$  FPR = \frac{1}{C} \sum_c \frac{FP_c}{FP_c + TN_c} \, .$$
+
+where ( C ) is the total number of classes.
+
+**Micro-Averaged Definition**
+
+Obtaining the macro-average requires computing the metric independently for each class and then taking the average over them, hence treating all classes equally a priori. We first aggregate the true/false positive rates per class:
+
+$$ TPR = \frac{1}{C} \sum_c \frac{TP_c}{TP_c + FN_c} \, ;$$
+
+$$FPR = \frac{1}{C} \sum_c \frac{FP_c}{FP_c + TN_c} \, .$$
+
+where ( C ) is the total number of classes.
+
+### 3.1. Special Cases
+
+In Multi-Label Classification, some times we have cases where there are no positive or negative values in the true labels. Because of that, the roc curve cannot be compute. But, we can treat that somehow.
+
+#### 3.1.1. True == 1 and Pred == 1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_1.csv")
+```
+
+```{python}
+print(true)
+```
+
+```{python}
+print(pred)
+```
+
+Lets compute the macro averaged
+
+```{python}
+roc_auc_score(true, pred, average='macro')
+```
+
+Lets compute the micro averaged
+
+```{python}
+roc_auc_score(true, pred, average='micro')
+```
+
+Lets compute the weighted averaged
+
+```{python}
+roc_auc_score(true, pred, average='weighted')
+```
+
+Lets compute the samples averaged
+
+```{python}
+roc_auc_score(true, pred, average='samples')
+```
+
+So, for every type of ROC curve we receive a NAN as answer.
+
+***/home/cissagatto/miniforge3/envs/ELCC/lib/python3.10/*** ***site-packages/sklearn/metrics/\_ranking.py:424:*** ***UndefinedMetricWarning: Only one class is present in y_true.*** ***ROC AUC score is not defined in that case. warnings.warn( nan***
+
+Why is that? Because we don't have enough positive and negative instances in each class. So, what we can do to, at least, try to have some value? We can determine some rules:
+
+| Situation | Assigned AUC Value |
+|----------------------------------------------|--------------------------|
+| `y_true` contains both 0 and 1 | Normal AUC |
+| `y_true` contains only 0 and model predicts all 0 (correct) | **1** |
+| `y_true` contains only 0 and model predicts all 1 (wrong) | **0** |
+| `y_true` contains only 1 and model predicts all 1 (correct) | **1** |
+| `y_true` contains only 1 and model predicts all 0 (wrong) | **0** |
+| `y_true` contains only 1 and model predicts both 0 and 1 | 1 |
+| `y_true` contains only 0 and model predicts both 0 and 1 | 0 |
+
+Let's try those rules in the following sections. Also, there's a difference in the computation in each type of ROC curve. Let's us cover all of that. First, we compute the ROC curve for only one class to see what is happening.
+
+```{python}
+from sklearn import metrics
+import pandas as pd
+
+# Example data
+true_c = true.iloc[:, :1]
+pred_c = pred.iloc[:, :1]
+
+# ROC computation
+fpr, tpr, thresholds = metrics.roc_curve(true_c.values, pred_c.values)
+auc = metrics.auc(fpr, tpr)
+
+# Pretty print
+print("=" * 40)
+print("ROC Curve Results for Class 1")
+print("=" * 40)
+print(f"\nAUC: {auc:.4f}")
+print("\n--- False Positive Rate (FPR) ---")
+print(pd.Series(fpr).to_string(index=False))
+print("\n--- True Positive Rate (TPR) ---")
+print(pd.Series(tpr).to_string(index=False))
+print("\n--- Thresholds ---")
+print(pd.Series(thresholds).to_string(index=False))
+print("=" * 40)
+
+
+```
+
+So, as we can see, we receive NAN in the FPR. As all values of this true and pred as only 1, we will obtain the same message for all labels. For Macro-Average, we can implement our previously mentioned rules! The code below does exactly that.
+
+```{python}
+if len(np.unique(true_c)) < 2:
+    if np.all(true_c == 0) and np.all(pred_c == 0):
+        fpr = np.array([0, 1])
+        tpr = np.array([0, 1])
+        auc = 1
+        print(f"{col}: True == 0 and PRED == 0 --> AUC = 1")
+    elif np.all(true_c == 1) and np.all(pred_c == 1):
+        fpr = np.array([0, 1])
+        tpr = np.array([0, 1])
+        auc = 1
+        print(f"{col}: True == 1 and PRED == 1 --> AUC = 1")
+    elif np.all(true_c == 0) and np.all(pred_c == 1):
+        fpr = np.array([0, 1])
+        tpr = np.array([1, 1])
+        auc = 0
+        print(f"{col}: True = 0 and PRED = 1 --> AUC = 0")
+    elif np.all(true_c == 1) and np.all(pred_c == 0):
+        fpr = np.array([0, 1])
+        tpr = np.array([0, 0])
+        auc = 0
+        print(f"{col}: True = 1 and PRED = 0 --> AUC = 0")
+    else:
+        fpr = np.array([0, 1])
+        tpr = np.array([0, 0])
+        auc = 0
+        print(f"{col}: Other cases")
+else:
+    fpr, tpr, _ = metrics.roc_curve(true_c, pred_c)
+    auc = metrics.auc(fpr, tpr)
+```
+
+Ok, now we can extended that for all classes:
+
+```{python}
+print("\n" + "="*50)
+print("MACRO-AVERAGE ROC")
+print("="*50)
+fpr_dict_macro = {}
+tpr_dict_macro = {}
+macro_auc_df = []
+
+for col in true.columns:
+    # col = 'Label1'
+    y_true = true[col].values
+    y_pred = pred[col].values
+
+    if len(np.unique(y_true)) < 2:
+        if np.all(y_true == 0) and np.all(y_pred == 0):
+            fpr_dict_macro[col] = np.array([0.0, 1.0])
+            tpr_dict_macro[col] = np.array([0.0, 1.0])
+            auc = 1.0
+            print(f"{col}: True == 0 and PRED == 0 --> AUC = 1")
+        elif np.all(y_true == 1) and np.all(y_pred == 1):
+            fpr_dict_macro[col] = np.array([0.0, 1.0])
+            tpr_dict_macro[col] = np.array([0.0, 1.0])
+            auc = 1.0
+            print(f"{col}: True == 1 and PRED == 1 --> AUC = 1")
+        elif np.all(y_true == 0) and np.all(y_pred == 1):
+            fpr_dict_macro[col] = np.array([0.0, 1.0])
+            tpr_dict_macro[col] = np.array([1.0, 1.0])
+            auc = 0.0
+            print(f"{col}: True = 0 and PRED = 1 --> AUC = 0")
+        elif np.all(y_true == 1) and np.all(y_pred == 0):
+            fpr_dict_macro[col] = np.array([0.0, 1.0])
+            tpr_dict_macro[col] = np.array([0.0, 0.0])
+            auc = 0.0
+            print(f"{col}: True = 1 and PRED = 0 --> AUC = 0")
+        else:
+            # Caso indefinido
+            fpr_dict_macro[col] = np.array([0.0, 1.0])
+            tpr_dict_macro[col] = np.array([0.0, 0.0])
+            auc = 0.0
+            print(f"{col}: Other cases")
+    else:
+        fpr, tpr, _ = metrics.roc_curve(y_true, y_pred).astype(float)
+        fpr_dict_macro[col] = fpr
+        tpr_dict_macro[col] = tpr
+        print(f"{col}: Normal case")
+    macro_auc_df.append(auc)
+print("="*50)
+```
+
+The ROC-AUC result is the average between all classes:
+
+```{python}
+macro_auc = np.average(macro_auc_df)
+print(macro_auc)
+```
+
+But, for Micro-Averaged we have to do something different. We can not use the previous code. Now we have to consider the rows not the columns, as following
+
+```{python}
+y_true_all = true.values.ravel()
+y_pred_all = pred.values.ravel()
+```
+
+```{python}
+y_true_all
+```
+
+```{python}
+y_pred_all
+```
+
+```{python}
+np.unique(y_true_all)
+```
+
+```{python}
+np.unique(y_pred_all)
+```
+
+```{python}
+len(np.unique(y_true_all))
+```
+
+```{python}
+len(np.unique(y_true_all))
+```
+
+```{python}
+# Micro-averaging combines all the pairs and calculates ONE overall ROC curve.
+# This gives equal weight to each instance.
+print("\n" + "="*40)
+print("MICRO-AVERAGE ROC")
+print("="*40)
+
+# Detects if only one class is present (all 0s or all 1s).
+if len(np.unique(y_true_all)) < 2:
+    if np.all(y_true_all == 0) and np.all(y_pred_all == 0):
+        # Defines a "trivial" ROC curve that goes from (0,0) to (1,1)
+        # — it's a convention to be able to draw something.
+        fpr_micro = np.array([0.0, 1.0])
+        tpr_micro = np.array([0.0, 1.0])
+        auc_micro = 1.0
+        print("True == 0 and PRED == 0 --> AUC = 1")
+
+    elif np.all(y_true_all == 1) and np.all(y_pred_all == 1):
+        fpr_micro = np.array([0.0, 1.0])
+        tpr_micro = np.array([0.0, 1.0])
+        auc_micro = 1.0
+        print("True == 1 and PRED == 1 --> AUC = 1")
+
+    elif np.all(y_true_all == 0) and np.all(y_pred_all == 1):
+        fpr_micro = np.array([0.0, 1.0])
+        tpr_micro = np.array([1.0, 1.0])
+        auc_micro = 0.0
+        print("True == 0 and PRED == 1 --> AUC = 0")
+
+    elif np.all(y_true_all == 1) and np.all(y_pred_all == 0):
+        fpr_micro = np.array([0.0, 1.0])
+        tpr_micro = np.array([0.0, 0.0])
+        auc_micro = 0.0
+        print("True == 1 and PRED == 0 --> AUC = 0")
+
+    else:
+        fpr_micro = np.array([0.0, 1.0])
+        tpr_micro = np.array([0.0, 0.0])
+        auc_micro = 0.0
+        print("Other cases --> AUC = 0")
+
+else:
+    fpr_micro, tpr_micro, _ = metrics.roc_curve(
+        y_true_all.astype(float), y_pred_all.astype(float)
+    )
+    auc_micro = metrics.auc(fpr_micro, tpr_micro)
+    print("normal case.")
+
+print(f"\nAUC micro: {auc_micro:.4f}")
+print("="*40)
+
+```
+
+In that way we have the average AUC for macro and micro special cases. We can also compute the interpolated macro averaged:
+
+```{python}
+# Interpolated mean ROC curve
+all_fpr = np.unique(np.concatenate([fpr_dict_macro[c] for c in fpr_dict_macro]))
+mean_tpr = np.zeros_like(all_fpr, dtype=float)
+for c in fpr_dict_macro:
+    mean_tpr += np.interp(all_fpr, fpr_dict_macro[c], tpr_dict_macro[c])
+mean_tpr /= len(fpr_dict_macro)
+macro_auc_interp = metrics.auc(all_fpr, mean_tpr)
+
+print(f"Macro AUC interpolated curve: {macro_auc_interp:.4f}")
+print(f"Macro AUC interpolated simple: {macro_auc:.4f}")
+```
+
+Then we can plot. In the macro-roc-auc you have several curves (one per class), meaning you need to interpolate to average them (since each curve has its own FPR points), while in the micro-roc-auc you only have one overall curve, meaning there is no need to align points, as it is built directly from all the examples together.
+
+```{python}
+# ========================================
+# PLOT: MACRO vs MICRO ROC CURVES
+# ========================================
+
+import matplotlib.pyplot as plt
+
+plt.figure(figsize=(7, 6))
+
+# Individual Curves
+for c in fpr_dict_macro:
+    plt.plot(
+        fpr_dict_macro[c], tpr_dict_macro[c],
+        lw=1, alpha=0.5,
+        label=f'ROC {c} (AUC = {metrics.auc(fpr_dict_macro[c], tpr_dict_macro[c]):.2f})'
+    )
+
+# Macro-average (interpolated)
+plt.plot(
+    all_fpr, mean_tpr,
+    color='navy', linestyle='--', linewidth=2,
+    label=f'Macro-average ROC (AUC = {macro_auc_interp:.2f})'
+)
+
+# Micro-average
+plt.plot(
+    fpr_micro, tpr_micro,
+    color='darkorange', linestyle='-', linewidth=2,
+    label=f'Micro-average ROC (AUC = {auc_micro:.2f})'
+)
+
+# reference diagonal
+plt.plot([0, 1], [0, 1], color='gray', linestyle=':', lw=1.5)
+
+plt.title("Micro vs Macro ROC Curves", fontsize=13)
+plt.xlabel("False Positive Rate", fontsize=11)
+plt.ylabel("True Positive Rate (Sensitivity)", fontsize=11)
+plt.legend(loc="lower right", fontsize=9)
+plt.grid(alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+```
+
+To help us analyises the other cases, I create functions for macro and micro computations, as follows:
+
+```{python}
+from sklearn import metrics
+import numpy as np
+
+def compute_macro_roc_auc(true, pred, verbose=True):
+    """
+    Calcula o ROC-AUC macro-average, tratando casos degenerados (sem variação de classe)
+    e gerando a curva média interpolada entre classes.
+
+    Parâmetros
+    ----------
+    true : pandas.DataFrame
+        DataFrame com colunas de classes binárias verdadeiras (0/1).
+    pred : pandas.DataFrame
+        DataFrame com colunas de probabilidades previstas correspondentes.
+    verbose : bool, opcional
+        Se True, imprime mensagens de status.
+
+    Retorna
+    -------
+    fpr_dict_macro : dict
+        Dicionário com os FPRs por classe.
+    tpr_dict_macro : dict
+        Dicionário com os TPRs por classe.
+    macro_auc : float
+        Média simples das AUCs por classe.
+    macro_auc_interp : float
+        AUC da curva ROC média interpolada (macro-averaged ROC curve).
+    """
+
+    fpr_dict_macro = {}
+    tpr_dict_macro = {}
+    macro_auc_df = []
+
+    if verbose:
+        print("\n" + "="*40)
+        print("MACRO-AVERAGE ROC")
+        print("="*40)
+    
+    for col in true.columns:
+        y_true = true[col].values
+        y_pred = pred[col].values
+
+        if len(np.unique(y_true)) < 2:
+            
+            if np.all(y_true == 0) and np.all(y_pred == 0):
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 1.0])
+                auc = 1.0
+                msg = f"{col}: True == 0 and PRED == 0 --> AUC = 1"
+            
+            elif np.all(y_true == 1) and np.all(y_pred == 1):
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 1.0])
+                auc = 1.0
+                msg = f"{col}: True == 1 and PRED == 1 --> AUC = 1"
+            
+            elif np.all(y_true == 0) and np.all(y_pred == 1):
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([1.0, 1.0])
+                auc = 0.0
+                msg = f"{col}: True == 0 and PRED == 1 --> AUC = 0"
+            
+            elif np.all(y_true == 1) and np.all(y_pred == 0):
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 0.0])
+                auc = 0.0
+                msg = f"{col}: True == 1 and PRED == 0 --> AUC = 0"
+            
+            else:
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 0.0])
+                auc = 0.0
+                msg = f"{col}: Other cases"
+            
+            if verbose:
+                print(msg)
+        else:
+            # Caso normal
+            fpr, tpr, _ = metrics.roc_curve(y_true.astype(float), y_pred.astype(float))
+            fpr_dict_macro[col] = fpr
+            tpr_dict_macro[col] = tpr
+            auc = metrics.auc(fpr, tpr)
+            if verbose:
+                print(f"{col}: Normal case (AUC = {auc:.4f})")
+
+        macro_auc_df.append(auc)
+
+    # --- Média simples das AUCs ---
+    macro_auc = np.mean(macro_auc_df)
+
+    # --- Interpolated mean ROC curve ---
+    all_fpr = np.unique(np.concatenate([fpr_dict_macro[c] for c in fpr_dict_macro]))
+    mean_tpr = np.zeros_like(all_fpr, dtype=float)
+
+    for c in fpr_dict_macro:
+        mean_tpr += np.interp(all_fpr, fpr_dict_macro[c], tpr_dict_macro[c])
+
+    mean_tpr /= len(fpr_dict_macro)
+    macro_auc_interp = metrics.auc(all_fpr, mean_tpr)
+
+    if verbose:
+        print("\n" + "-"*40)
+        print(f"Macro AUC mean of individual AUCs: {macro_auc:.4f}")
+        print(f"Macro AUC interpolated mean curve: {macro_auc_interp:.4f}")
+        print("="*40)
+
+    return fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp
+
+```
+
+Using the function
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+Now the micro function
+
+```{python}
+from sklearn import metrics
+import numpy as np
+
+def compute_micro_roc_auc(true, pred, verbose=True):
+    """
+    Calcula o ROC-AUC micro-average, tratando casos degenerados (sem variação de classe).
+
+    Parâmetros
+    ----------
+    true : pandas.DataFrame
+        DataFrame com colunas de classes binárias verdadeiras (0/1).
+    pred : pandas.DataFrame
+        DataFrame com colunas de probabilidades previstas correspondentes.
+    verbose : bool, opcional
+        Se True, imprime mensagens de status.
+
+    Retorna
+    -------
+    fpr_micro : np.ndarray
+        False Positive Rate (FPR) da curva micro.
+    tpr_micro : np.ndarray
+        True Positive Rate (TPR) da curva micro.
+    auc_micro : float
+        Valor da AUC micro-average.
+    """
+
+    # Achata as matrizes (concatena todas as classes)
+    y_true_all = true.values.ravel()
+    y_pred_all = pred.values.ravel()
+
+    if verbose:
+        print("\n" + "="*40)
+        print("MICRO-AVERAGE ROC")
+        print("="*40)
+
+    # Trata os casos degenerados (sem variação de classe)
+    if len(np.unique(y_true_all)) < 2:
+        if np.all(y_true_all == 0) and np.all(y_pred_all == 0):
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 1.0])
+            auc_micro = 1.0
+            msg = "True == 0 and PRED == 0 --> AUC = 1"
+        elif np.all(y_true_all == 1) and np.all(y_pred_all == 1):
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 1.0])
+            auc_micro = 1.0
+            msg = "True == 1 and PRED == 1 --> AUC = 1"
+        elif np.all(y_true_all == 0) and np.all(y_pred_all == 1):
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([1.0, 1.0])
+            auc_micro = 0.0
+            msg = "True == 0 and PRED == 1 --> AUC = 0"
+        elif np.all(y_true_all == 1) and np.all(y_pred_all == 0):
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 0.0])
+            auc_micro = 0.0
+            msg = "True == 1 and PRED == 0 --> AUC = 0"
+        else:
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 0.0])
+            auc_micro = 0.0
+            msg = "Other cases --> AUC = 0"
+
+        if verbose:
+            print(msg)
+
+    else:
+        # Caso normal — calcula ROC e AUC reais
+        fpr_micro, tpr_micro, _ = metrics.roc_curve(
+            y_true_all.astype(float), y_pred_all.astype(float)
+        )
+        auc_micro = metrics.auc(fpr_micro, tpr_micro)
+        if verbose:
+            print("Normal case.")
+
+    if verbose:
+        print(f"\nAUC micro: {auc_micro:.4f}")
+        print("="*40)
+
+    return fpr_micro, tpr_micro, auc_micro
+
+```
+
+Now using the function:
+
+```{python}
+fpr_micro, tpr_micro, auc_micro = compute_micro_roc_auc(true, pred)
+```
+
+#### 3.1.2. True == 0 and Pred == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+```
+
+Macro-Average
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+Micro-Averaged
+
+```{python}
+fpr_micro, tpr_micro, auc_micro = compute_micro_roc_auc(true, pred)
+```
+
+#### 3.1.3. True == 0 and Pred == 1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_1.csv")
+```
+
+Macro-Average
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+Micro-Averaged
+
+```{python}
+fpr_micro, tpr_micro, auc_micro = compute_micro_roc_auc(true, pred)
+```
+
+#### 3.1.4. True == 1 and Pred == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+```
+
+Macro-Average
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+Micro-Averaged
+
+```{python}
+fpr_micro, tpr_micro, auc_micro = compute_micro_roc_auc(true, pred)
+```
+
+#### 3.1.5. True == 1 and Pred == 0's and 1's
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+```
+
+Macro-Average
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+Micro-Averaged
+
+```{python}
+fpr_micro, tpr_micro, auc_micro = compute_micro_roc_auc(true, pred)
+```
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+```
+
+Macro-Average
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+Micro-Averaged
+
+```{python}
+fpr_micro, tpr_micro, auc_micro = compute_micro_roc_auc(true, pred)
+```
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_2.csv")
+```
+
+Macro-Average
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+Micro-Averaged
+
+```{python}
+fpr_micro, tpr_micro, auc_micro = compute_micro_roc_auc(true, pred)
+```
+
+#### 3.1.6. True == 0 and Pred == 0's and 1's
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+```
+
+Macro-Average
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+Micro-Averaged
+
+```{python}
+fpr_micro, tpr_micro, auc_micro = compute_micro_roc_auc(true, pred)
+```
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+```
+
+Macro-Average
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+Micro-Averaged
+
+```{python}
+fpr_micro, tpr_micro, auc_micro = compute_micro_roc_auc(true, pred)
+```
+
+Macro-Average
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_2.csv")
+```
+
+```{python}
+true
+```
+
+```{python}
+pred
+```
+
+Macro-Average
+
+```{python}
+fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp = compute_macro_roc_auc(true, pred)
+```
+
+Micro-Averaged
+
+```{python}
+fpr_micro, tpr_micro, auc_micro = compute_micro_roc_auc(true, pred)
+```
+
+### 3.2. Detailing the different averages: Macro, Micro, Weighted and Samples
+
+*Macro-average*
+
+-   Calculates the AUC of each class separately (1 vs. rest).
+-   Then takes a simple average between them.
+-   Each class has the same weight, regardless of how many positive samples it has.
+-   Good when: you want to evaluate all classes equally, even the rare ones.
+-   Example: Class A (100 samples), Class B (10), Class C (1), all count equally in the average.
+
+*Weighted-average*
+
+-   Calculates the AUC of each class separately, but each value is weighted by the number of positive samples of that class.
+-   More frequent classes have more influence on the final result.
+-   Good when: there is class imbalance and you want to reflect that in the metric.
+-   Example: Class A dominates the result if it has many more positive instances than the others.
+
+*Micro-average*
+
+-   Combines all classes and samples into a single flat vector (*flatten*).
+-   Calculates the AUC globally, treating each pair (sample, class) as an observation.
+-   Measures the overall performance of the model, without distinguishing classes or samples.
+-   Good when: you want an overview of the total performance.
+-   Imagine 3 classes and 5 samples, resulting in 15 decisions (5×3). The micro-average transforms all these decisions into a single set of pairs (y_true, y_pred) and calculates a global ROC curve, considering all points together. Thus, more frequent classes naturally have more weight, as they generate more pairs (positive and negative).
+
+Samples-average
+
+-   Calculates the AUC individually per sample (row), considering its labels as a mini binary problem.
+-   Then takes a simple average across all samples.
+-   Each sample has the same weight, regardless of the number of positive labels.
+-   Good when: you want to evaluate the model from the perspective of each instance.
+-   Example: Each row of the dataset is evaluated individually and contributes equally to the result.
+
+Summary
+
+| Type | Weighting | Focus | Useful for |
+|-----------------|--------------------|-----------------|-----------------|
+| Macro | Simple average | Each class counts equally | Evaluating balance between classes |
+| Weighted | Weighted by the number of positives (support) | Frequent classes | Imbalanced data |
+| Micro | Global (instance × label) | All pairs (y_true, y_pred) | Overview |
+| Samples | Average per instance (row) | Each sample counts equally | Evaluate example by example |
+
+### 3.3. Final Roc Auc Macro
+
+As we can see, we have a lot of OTHER CASES, and that is something that shouldnt happen. So here is a new version of the computation that include Mulan rules:
+
+We treat special cases with empty set predictions or/and ground truth as follows:
+
+(i) if the algorithm outputs the empty set and the ground truth is the empty set, then we consider F equal to 1
+
+(ii) if the algorithm outputs the empty set and the ground truth is not empty, then we consider F equal to 0
+
+(iii) if the ground truth is empty and the algorithm does not output the empty set, then we consider F equal to 0
+
+(iv) if neither the ground truth nor the algorithm's prediction is the empty set and their intersection is empty, then we consider F equal to 0.
+
+```{python}
+from sklearn import metrics
+import numpy as np
+import pandas as pd
+
+def robust_macro_roc_auc(true, pred, verbose=True):
+    """
+    Compute a robust macro-average ROC-AUC with interpolation and special cases handling.
+
+    --------------------------------------------------------------------------
+    Description
+    --------------------------------------------------------------------------
+    This function computes the macro-average ROC-AUC across multiple binary
+    labels (multi-label classification). It is designed to handle special
+    cases (e.g., when a label has only one class or when predictions are all (0/1) 
+
+    --------------------------------------------------------------------------
+    Objective
+    --------------------------------------------------------------------------
+    To provide a stable and interpretable computation of macro-averaged ROC-AUC
+    scores even when certain labels have no class variation or when ROC curves
+    cannot be defined by standard metrics.
+
+    --------------------------------------------------------------------------
+    Parameters
+    --------------------------------------------------------------------------
+    true : pandas.DataFrame
+        Ground truth binary indicators (0 or 1) for each label column.
+    
+    pred : pandas.DataFrame
+        Predicted scores or probabilities for each label column.
+        Can contain either binary values (0/1) or continuous probabilities [0, 1].
+
+    verbose : bool, default=True
+        If True, prints detailed information for each label and the macro results.
+
+    --------------------------------------------------------------------------
+    Returns
+    --------------------------------------------------------------------------
+    fpr_dict_macro : dict
+        A dictionary mapping each label to its computed False Positive Rates.
+
+    tpr_dict_macro : dict
+        A dictionary mapping each label to its computed True Positive Rates.
+
+    macro_auc : float
+        The unweighted mean of individual label AUCs.
+
+    macro_auc_interp : float
+        The interpolated macro-average AUC calculated from the mean ROC curve.
+
+    macro_auc_df : pandas.DataFrame
+        A DataFrame containing one row per label:
+            - "Label": label name
+            - "AUC": computed AUC value
+
+    --------------------------------------------------------------------------
+    Example
+    --------------------------------------------------------------------------
+    >>> import pandas as pd
+    >>> from sklearn.datasets import make_multilabel_classification
+    >>> from sklearn.linear_model import LogisticRegression
+
+    >>> X, Y = make_multilabel_classification(n_samples=100, n_features=10, n_classes=3)
+    >>> true = pd.DataFrame(Y, columns=["Label1", "Label2", "Label3"])
+
+    >>> model = LogisticRegression()
+    >>> pred = pd.DataFrame({
+    ...     "Label1": np.random.rand(100),
+    ...     "Label2": np.random.rand(100),
+    ...     "Label3": np.random.rand(100)
+    ... })
+
+    >>> fpr, tpr, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+    >>> print(macro_auc_df)
+           Label    AUC
+    0     Label1  0.632
+    1     Label2  0.701
+    2     Label3  0.648
+    """
+
+    fpr_dict_macro = {}
+    tpr_dict_macro = {}
+    macro_auc_df = []
+
+    if verbose:
+        print("\n" + "="*40)
+        print("MACRO-AVERAGE ROC")
+        print("="*40)
+
+    # --- Iterate over each label (column) ---
+    for col in true.columns:
+        y_true = true[col].values
+        y_pred = pred[col].values
+
+        # --- CASE 1: y_true has only one class (no variation) ---
+        if len(np.unique(y_true)) < 2:
+
+            # (i) both empty (True=0, Pred=0)
+            if np.all(y_true == 0) and np.all(y_pred == 0):
+                auc = 1.0
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 0 and PRED == 0 --> AUC = 1"
+
+            # (ii) both full (True=1, Pred=1)
+            elif np.all(y_true == 1) and np.all(y_pred == 1):
+                auc = 1.0
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 1 and PRED == 1 --> AUC = 1"
+
+            # (iii) True empty, Pred full
+            elif np.all(y_true == 0) and np.all(y_pred == 1):
+                auc = 0.0
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([1.0, 1.0])
+                msg = f"{col}: True == 0 and PRED == 1 --> AUC = 0"
+
+            # (iv) True full, Pred empty
+            elif np.all(y_true == 1) and np.all(y_pred == 0):
+                auc = 0.0
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 0.0])
+                msg = f"{col}: True == 1 and PRED == 0 --> AUC = 0"
+
+            # (v) True constant (0 or 1), but PRED has probabilities (not 0/1)
+            elif len(np.unique(y_true)) == 1 and not np.all(np.isin(y_pred, [0, 1])):
+                auc = 0.5
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 1.0])
+                true_val = int(y_true[0])  # vai ser 0 ou 1
+                msg = f"{col}: True == {true_val} and PRED probabilistic --> AUC = 0.5"
+               
+
+            # (vi) True all 1, Pred mixed (0/1)
+            elif np.all(y_true == 1) and np.any(y_pred == 0) and np.any(y_pred == 1):
+                auc = 1.0
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 1 but PRED == 0/1 --> AUC = 1"
+
+            # (vii) True all 0, Pred mixed (0/1)
+            elif np.all(y_true == 0) and np.any(y_pred == 0) and np.any(y_pred == 1):
+                auc = 0.0
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 0.0])
+                msg = f"{col}: True == 0 but PRED == 0/1 --> AUC = 0"
+
+            # fallback (shouldn't happen)
+            else:
+                auc = 0.5
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 1.0])
+                msg = f"{col}: Other special case --> AUC = 0.5"
+
+            if verbose:
+                print(msg)
+
+        # --- CASE 2: normal ROC ---
+        else:
+            try:
+                fpr, tpr, _ = metrics.roc_curve(y_true.astype(float), y_pred.astype(float))
+                auc = metrics.auc(fpr, tpr)
+                fpr_dict_macro[col] = fpr
+                tpr_dict_macro[col] = tpr
+                if verbose:
+                    print(f"{col}: Normal case (AUC = {auc:.4f})")
+            except ValueError:
+                fpr_dict_macro[col] = np.array([0.0, 1.0])
+                tpr_dict_macro[col] = np.array([0.0, 0.0])
+                auc = 0.0
+                if verbose:
+                    print(f"{col}: ROC computation failed --> AUC = 0")
+
+        macro_auc_df.append((col, auc))
+        
+    # --- Convert AUC results to DataFrame ---
+    macro_auc_df = pd.DataFrame(
+        [(label, 
+          auc,
+          fpr_dict_macro[label], 
+          tpr_dict_macro[label])
+         for label, auc in macro_auc_df],
+        columns=["Label", "AUC", "FPR", "TPR"]
+    )
+    # --- Mean of AUCs ---
+    macro_auc = np.mean(macro_auc_df["AUC"])
+
+    # --- Interpolated mean ROC ---
+    all_fpr = np.unique(np.concatenate([fpr_dict_macro[c] for c in fpr_dict_macro]))
+    mean_tpr = np.zeros_like(all_fpr, dtype=float)
+
+    for c in fpr_dict_macro:
+        mean_tpr += np.interp(all_fpr, fpr_dict_macro[c], tpr_dict_macro[c])
+
+    mean_tpr /= len(fpr_dict_macro)
+    macro_auc_interp = metrics.auc(all_fpr, mean_tpr)
+
+    if verbose:
+        print("\n" + "-"*40)
+        print(f"Macro AUC mean of individual AUCs: {macro_auc:.4f}")
+        print(f"Macro AUC interpolated mean curve: {macro_auc_interp:.4f}")
+        print("="*40)
+
+    return fpr_dict_macro, tpr_dict_macro, macro_auc, macro_auc_interp, macro_auc_df
+
+```
+
+Testing the new function with TRUE == 0 AND PRED == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+```{python}
+fpr_dict
+```
+
+```{python}
+tpr_dict
+```
+
+```{python}
+macro_auc
+```
+
+```{python}
+macro_auc_interp
+```
+
+```{python}
+macro_auc_df
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_1.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_2.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_4.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df =robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_1.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0/1s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_2.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0/1s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df =robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0/1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_4.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_2.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df =robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_3.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_3.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+roc_auc_score(true, pred)
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_4.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+Computing with the original roc auc score from sckit learn:
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_4.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+roc_auc_score(true, pred)
+```
+
+Testing with a real true and pred labels with special cases:
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-real/GnegativeGO-results-lcc/Split-3/y_true.csv")
+true
+```
+
+```{python}
+pred = pd.read_csv("~/AuprcRoc/data-real/GnegativeGO-results-lcc/Split-3/y_proba.csv")
+pred
+```
+
+Original macro auc
+
+```{python}
+roc_auc_score(true, pred)
+```
+
+```{python}
+roc_auc_score(true, pred, average='macro')
+```
+
+Robust macro auc
+
+```{python}
+fpr_dict, tpr_dict, macro_auc, macro_auc_interp, macro_auc_df = robust_macro_roc_auc(true, pred)
+```
+
+### 3.4. Final Roc Auc Micro
+
+The Micro-average ROC-AUC combines all classes and samples into a single set of decisions, treating each (sample, class) pair as an independent observation. Unlike macro-average, which calculates an AUC per class and then averages them, micro-average calculates a single global ROC curve from all concatenated labels. Thus, each instance has the same weight in the metric, which makes micro-average more suitable for imbalanced datasets, where some classes have many more examples than others.
+
+```{python}
+from sklearn import metrics
+import numpy as np
+
+
+def robust_micro_roc_auc(true, pred, verbose=True):
+    """
+    Compute a robust micro-average ROC-AUC score with special-case handling.
+
+    ------------------------------------------------------------
+    Description
+    ------------------------------------------------------------
+    This function calculates the micro-averaged ROC-AUC score for multilabel
+    classification tasks, with robust handling of degenerate cases such as:
+    - All labels being 0 or 1.
+    - Model predicting a single constant value.
+    - Lack of positive or negative samples.
+    - Probabilistic predictions when the ground truth is constant.
+
+    Unlike `sklearn.metrics.roc_auc_score`, this implementation avoids NaN
+    or undefined results by explicitly assigning AUC values (0.0, 0.5, or 1.0)
+    in these special scenarios.
+
+    ------------------------------------------------------------
+    Objective
+    ------------------------------------------------------------
+    Provide a consistent and interpretable AUC_micro value even when
+    some edge cases occur — particularly useful in highly imbalanced
+    multilabel problems or small datasets.
+
+    ------------------------------------------------------------
+    Parameters
+    ------------------------------------------------------------
+    true : pandas.DataFrame
+        Ground-truth binary labels of shape (n_samples, n_classes).
+
+    pred : pandas.DataFrame
+        Predicted probabilities or binary predictions of the same shape.
+
+    verbose : bool, optional (default=True)
+        If True, prints diagnostic messages about which special case
+        was applied and the computed AUC value.
+
+    ------------------------------------------------------------
+    Returns
+    ------------------------------------------------------------
+    fpr_micro : numpy.ndarray
+        False Positive Rate values for the micro-averaged ROC curve.
+
+    tpr_micro : numpy.ndarray
+        True Positive Rate values for the micro-averaged ROC curve.
+
+    auc_micro : float
+        The computed micro-average AUC value. Guaranteed to be numeric
+        and well-defined (never NaN).
+
+    ------------------------------------------------------------
+    Example
+    ------------------------------------------------------------
+    >>> import pandas as pd
+    >>> true = pd.DataFrame({
+    ...     'Label1': [0, 1, 1, 0],
+    ...     'Label2': [1, 0, 1, 0]
+    ... })
+    >>> pred = pd.DataFrame({
+    ...     'Label1': [0.1, 0.9, 0.8, 0.2],
+    ...     'Label2': [0.7, 0.3, 0.9, 0.1]
+    ... })
+    >>> fpr_micro, tpr_micro, auc_micro = robust_micro_roc_auc(true, pred)
+    >>> print(f"Micro-average AUC: {auc_micro:.4f}")
+    ------------------------------------------------------------
+    """
+
+    # ----------------------------------------------------------------------
+    # Flatten all labels into a single vector (treat every (sample, label) pair)
+    # ----------------------------------------------------------------------
+    y_true_all = true.values.ravel().astype(float)
+    y_pred_all = pred.values.ravel().astype(float)
+
+    if verbose:
+        print("\n" + "=" * 40)
+        print("MICRO-AVERAGE ROC")
+        print("=" * 40)
+
+    # --- CASE 1: y_true has only one class (no variation) ---
+    if len(np.unique(y_true_all)) < 2:
+
+        # (i) both empty (True=0, Pred=0)
+        if np.all(y_true_all == 0) and np.all(y_pred_all == 0):
+            auc_micro = 1.0
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 1.0])
+            msg = "True == 0 and PRED == 0 --> AUC = 1"
+
+        # (ii) both full (True=1, Pred=1)
+        elif np.all(y_true_all == 1) and np.all(y_pred_all == 1):
+            auc_micro = 1.0
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 1.0])
+            msg = "True == 1 and PRED == 1 --> AUC = 1"
+
+        # (iii) True empty, Pred full
+        elif np.all(y_true_all == 0) and np.all(y_pred_all == 1):
+            auc_micro = 0.0
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([1.0, 1.0])
+            msg = "True == 0 and PRED == 1 --> AUC = 0"
+
+        # (iv) True full, Pred empty
+        elif np.all(y_true_all == 1) and np.all(y_pred_all == 0):
+            auc_micro = 0.0
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 0.0])
+            msg = "True == 1 and PRED == 0 --> AUC = 0"
+
+        # (v) True constant (0 or 1), but PRED has probabilities (not 0/1)
+        elif len(np.unique(y_true_all)) == 1 and not np.all(np.isin(y_pred_all, [0, 1])):
+            auc_micro = 0.5
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 1.0])
+            true_val = int(y_true_all[0])
+            msg = f"True == {true_val} and PRED probabilistic --> AUC = 0.5"
+
+        # (vi) True all 1, Pred mixed (0/1)
+        elif np.all(y_true_all == 1) and np.any(y_pred_all == 0) and np.any(y_pred_all == 1):
+            auc_micro = 1.0
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 1.0])
+            msg = "True == 1 but PRED == 0/1 --> AUC = 1"
+
+        # (vii) True all 0, Pred mixed (0/1)
+        elif np.all(y_true_all == 0) and np.any(y_pred_all == 0) and np.any(y_pred_all == 1):
+            auc_micro = 0.0
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 0.0])
+            msg = "True == 0 but PRED == 0/1 --> AUC = 0"
+
+        # fallback (shouldn't happen)
+        else:
+            auc_micro = 0.5
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 1.0])
+            true_val = int(y_true_all[0])
+            msg = f"Other special case (True == {true_val}) --> AUC = 0.5"
+
+        if verbose:
+            print(msg)
+
+    # --- CASE 2: normal ROC ---
+    else:
+        try:
+            fpr_micro, tpr_micro, _ = metrics.roc_curve(y_true_all, y_pred_all)
+            auc_micro = metrics.auc(fpr_micro, tpr_micro)
+            if verbose:
+                print(f"Normal case (AUC = {auc_micro:.4f})")
+        except ValueError:
+            fpr_micro = np.array([0.0, 1.0])
+            tpr_micro = np.array([0.0, 0.0])
+            auc_micro = 0.0
+            if verbose:
+                print("ROC computation failed --> AUC = 0")
+
+    if verbose:
+        print("\n" + "-" * 40)
+        print(f"Micro AUC: {auc_micro:.4f}")
+        print("=" * 40)
+
+    return fpr_micro, tpr_micro, auc_micro
+
+```
+
+Testing with a real true and pred labels with special cases:
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-real/GnegativeGO-results-lcc/Split-3/y_true.csv")
+true
+```
+
+```{python}
+pred = pd.read_csv("~/AuprcRoc/data-real/GnegativeGO-results-lcc/Split-3/y_proba.csv")
+pred
+```
+
+Original micro auc
+
+```{python}
+roc_auc_score(true, pred)
+```
+
+```{python}
+roc_auc_score(true, pred, average='micro')
+```
+
+```{python}
+frp, tpr, auc_micro = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+```{python}
+fpr
+```
+
+```{python}
+tpr
+```
+
+```{python}
+micro_auc
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_1.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_2.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_4.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_1.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0/1s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_2.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0/1s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0/1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_4.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_2.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_3.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_4.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_4.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr, tpr, micro_auc = robust_micro_roc_auc(true, pred)
+```
+
+### 3.5. Final Roc Auc Samples
+
+The samples-averaging method calculates the AUC by considering each sample (row) individually in a multilabel problem. Instead of combining all labels and instances as in micro-averaging, the calculation is done separately for each instance: each row is treated as a set of binary predictions, and the AUC is obtained by comparing the predictions and true values of that sample. Finally, the average of the AUCs of all samples is computed. This approach is useful when you want to measure the model's performance in a balanced way across instances, especially in unbalanced or multi-label datasets.
+
+```{python}
+from sklearn import metrics
+import numpy as np
+import pandas as pd
+
+def robust_sample_roc_auc(true, pred, verbose=True):
+    """
+    Compute a robust sample-average ROC-AUC with special case handling and FPR/TPR tracking.
+
+    --------------------------------------------------------------------------
+    Description
+    --------------------------------------------------------------------------
+    This function computes the **samples-average ROC-AUC**, which evaluates
+    the ROC-AUC per sample (row) and then averages the results.
+    It is particularly relevant for multi-label classification, where each
+    sample can belong to multiple classes.
+
+    Each sample’s ROC curve (FPR, TPR) is computed individually.
+    The function also handles degenerate cases robustly:
+        - When all true labels or predictions for a sample are constant
+        - When both are all zeros or all ones (perfect cases)
+        - When true and predicted values are mismatched (inverted cases)
+
+    --------------------------------------------------------------------------
+    Objective
+    --------------------------------------------------------------------------
+    To compute a stable and interpretable per-sample ROC-AUC and summarize
+    both the individual and average results, even when some samples have
+    degenerate or constant values.
+
+    --------------------------------------------------------------------------
+    Parameters
+    --------------------------------------------------------------------------
+    true : pandas.DataFrame
+        Binary ground-truth labels (0 or 1) for each class per sample.
+
+    pred : pandas.DataFrame
+        Predicted probabilities or binary predictions (0 or 1)
+        with the same structure as `true`.
+
+    verbose : bool, default=True
+        If True, prints detailed information for each sample and overall stats.
+
+    --------------------------------------------------------------------------
+    Returns
+    --------------------------------------------------------------------------
+    sample_auc_df : pandas.DataFrame
+        DataFrame containing per-sample ROC-AUC results:
+            - "Sample": name of the sample (e.g., Sample1, Sample2, ...)
+            - "AUC": computed ROC-AUC value
+            - "FPR": False Positive Rate array
+            - "TPR": True Positive Rate array
+
+    samples_auc_mean : float
+        Mean AUC across all samples.
+
+    --------------------------------------------------------------------------
+    Example
+    --------------------------------------------------------------------------
+    >>> import pandas as pd
+    >>> true = pd.DataFrame([[1, 0, 1], [0, 1, 0], [1, 1, 0]],
+    ...                     columns=["Label1", "Label2", "Label3"])
+    >>> pred = pd.DataFrame([[0.9, 0.2, 0.8], [0.1, 0.7, 0.3], [0.8, 0.9, 0.1]],
+    ...                     columns=["Label1", "Label2", "Label3"])
+    >>> sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+    >>> print(sample_auc_df)
+        Sample    AUC             FPR             TPR
+    0  Sample1  1.000  [0.0, 1.0]     [0.0, 1.0]
+    1  Sample2  1.000  [0.0, 1.0]     [0.0, 1.0]
+    2  Sample3  1.000  [0.0, 1.0]     [0.0, 1.0]
+    >>> print(f"Samples average AUC = {samples_auc_mean:.4f}")
+    """
+
+    sample_results = []
+
+    if verbose:
+        print("\n" + "="*40)
+        print("SAMPLES-AVERAGE ROC")
+        print("="*40)
+
+    for i in range(len(true)):
+        y_true = true.iloc[i].values
+        y_pred = pred.iloc[i].values
+
+        # --- CASE 1: y_true has only one class (no variation) ---
+        if len(np.unique(y_true)) < 2:
+          
+            # (i) both empty (True=0, Pred=0)
+            if np.all(y_true == 0) and np.all(y_pred == 0):
+                auc, fpr, tpr = 1.0, np.array([0.0, 1.0]), np.array([0.0, 1.0])
+                msg = f"Sample {i+1}: True == 0 and Pred == 0 --> AUC = 1"
+            
+            # (ii) both full (True=1, Pred=1)
+            elif np.all(y_true == 1) and np.all(y_pred == 1):
+                auc, fpr, tpr = 1.0, np.array([0.0, 1.0]), np.array([0.0, 1.0])
+                msg = f"Sample {i+1}: True == 1 and Pred == 1 --> AUC = 1"
+            
+            # (iii) True empty, Pred full
+            elif np.all(y_true == 0) and np.all(y_pred == 1):
+                auc, fpr, tpr = 0.0, np.array([0.0, 1.0]), np.array([1.0, 1.0])
+                msg = f"Sample {i+1}: True == 0 and Pred == 1 --> AUC = 0"
+                
+            # (iv) True full, Pred empty
+            elif np.all(y_true == 1) and np.all(y_pred == 0):
+                auc, fpr, tpr = 0.0, np.array([0.0, 1.0]), np.array([0.0, 0.0])
+                msg = f"Sample {i+1}: True == 1 and Pred == 0 --> AUC = 0"
+                
+            # (v) True constant (0 or 1), but PRED has probabilities (not 0/1)
+            else:
+                auc, fpr, tpr = 0.5, np.array([0.0, 1.0]), np.array([0.0, 1.0])
+                true_val = int(y_true[0])  # vai ser 0 ou 1
+                msg = f"Sample {i+1}: True == {true_val} and PRED probabilistic --> AUC = 0.5"
+
+            if verbose:
+                print(msg)
+        else:
+            try:
+                fpr, tpr, _ = metrics.roc_curve(y_true.astype(float), y_pred.astype(float))
+                auc = metrics.auc(fpr, tpr)
+                if verbose:
+                    print(f"Sample {i+1}: Normal case (AUC = {auc:.4f})")
+            except ValueError:
+                auc, fpr, tpr = 0.0, np.array([0.0, 1.0]), np.array([0.0, 0.0])
+                if verbose:
+                    print(f"Sample {i+1}: ROC computation failed → AUC = 0")
+
+        sample_results.append((i, auc, fpr, tpr))
+
+    # Build final DataFrame
+    sample_auc_df = pd.DataFrame(sample_results, columns=["Index", "AUC", "FPR", "TPR"])
+    sample_auc_df["Sample"] = ["Sample" + str(i + 1) for i in sample_auc_df["Index"]]
+    sample_auc_df = sample_auc_df[["Sample", "AUC", "FPR", "TPR"]]
+
+    samples_auc_mean = np.mean(sample_auc_df["AUC"])
+
+    if verbose:
+        print("\n" + "-"*40)
+        print(f"Samples mean AUC: {samples_auc_mean:.4f}")
+        print("="*40)
+
+    return sample_auc_df, samples_auc_mean
+```
+
+Testing with a real true and pred labels with special cases:
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-real/GnegativeGO-results-lcc/Split-3/y_true.csv")
+true
+```
+
+```{python}
+pred = pd.read_csv("~/AuprcRoc/data-real/GnegativeGO-results-lcc/Split-3/y_proba.csv")
+pred
+```
+
+```{python}
+roc_auc_score(true, pred)
+```
+
+```{python}
+roc_auc_score(true, pred, average='samples')
+```
+
+```{python}
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+```{python}
+samples_auc_mean
+```
+
+```{python}
+sample_auc_df
+```
+
+Testing the new function with TRUE == 0 AND PRED == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_1.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_2.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_4.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_1.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0/1s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_2.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0/1s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == 0/1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_4.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_2.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_2.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+roc_auc_score(true, pred, average='samples')
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_3.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_3.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+roc_auc_score(true, pred, average='samples')
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_4.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_4.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+sample_auc_df, samples_auc_mean = robust_sample_roc_auc(true, pred)
+```
+
+### 3.6. Final Roc Auc Weighted
+
+The Weighted ROC-AUC represents a balanced way to evaluate the overall performance of the model, mainly in unbalanced multiclass or multilabel contexts. Unlike the macro-average, which treats all classes equally, the weighted-average weights the AUC of each class by its support, that is, by the number of positive instances. In this way, more frequent classes influence the final result. It is especially useful when there are rare classes, as it prevents small variations in them from distorting the overall metric, maintaining a proportional and realistic evaluation.
+
+```{python}
+from sklearn import metrics
+import numpy as np
+import pandas as pd
+
+def robust_weighted_roc_auc(true, pred, verbose=True):
+    """
+    Compute a robust weighted-average ROC-AUC with interpolation and special cases handling.
+
+    --------------------------------------------------------------------------
+    Description
+    --------------------------------------------------------------------------
+    This function computes the weighted-average ROC-AUC across multiple binary
+    labels (multi-label classification). It is designed to handle special cases
+    where certain labels have no class variation (all zeros or all ones),
+    mixed binary predictions, or probabilistic predictions with constant truth.
+    Each label’s AUC is computed independently, and the final weighted-average
+    score is obtained by weighting each label’s AUC by its respective support
+    (number of positive samples).
+
+    --------------------------------------------------------------------------
+    Objective
+    --------------------------------------------------------------------------
+    To provide a stable, interpretable, and statistically robust computation of
+    weighted-average ROC-AUC scores, even when ROC curves are undefined for some
+    labels. The weighting ensures that more frequent labels have proportionally
+    greater influence on the final metric, making it suitable for imbalanced
+    multi-label datasets.
+
+    --------------------------------------------------------------------------
+    Parameters
+    --------------------------------------------------------------------------
+    true : pandas.DataFrame
+        Ground truth binary indicators (0 or 1) for each label column.
+
+    pred : pandas.DataFrame
+        Predicted scores or probabilities for each label column.
+        Can contain either binary values (0/1) or continuous probabilities [0, 1].
+
+    verbose : bool, default=True
+        If True, prints detailed information for each label and the weighted results.
+
+    --------------------------------------------------------------------------
+    Returns
+    --------------------------------------------------------------------------
+    fpr_dict : dict
+        A dictionary mapping each label to its computed False Positive Rates.
+
+    tpr_dict : dict
+        A dictionary mapping each label to its computed True Positive Rates.
+
+    weighted_auc : float
+        The weighted mean of individual label AUCs, where weights correspond
+        to the relative support (number of positive samples) of each label.
+
+    weighted_auc_df : pandas.DataFrame
+        A DataFrame containing one row per label:
+            - "Label": label name
+            - "Support": number of positive samples
+            - "Weight": proportion of total positives for that label
+            - "AUC": computed AUC value
+            - "FPR": array of false positive rates
+            - "TPR": array of true positive rates
+
+    --------------------------------------------------------------------------
+    Example
+    --------------------------------------------------------------------------
+    >>> import pandas as pd
+    >>> import numpy as np
+    >>> from sklearn.datasets import make_multilabel_classification
+    >>> X, Y = make_multilabel_classification(n_samples=100, n_features=10, n_classes=3)
+    >>> true = pd.DataFrame(Y, columns=["Label1", "Label2", "Label3"])
+    >>> pred = pd.DataFrame({
+    ...     "Label1": np.random.rand(100),
+    ...     "Label2": np.random.rand(100),
+    ...     "Label3": np.random.rand(100)
+    ... })
+    >>> fpr_w, tpr_w, weighted_auc, weighted_auc_df = robust_weighted_roc_auc(true, pred)
+    >>> print(weighted_auc_df)
+           Label  Support  Weight    AUC
+    0     Label1     51.0   0.480  0.701
+    1     Label2     32.0   0.301  0.664
+    2     Label3     23.0   0.217  0.629
+    """
+
+    aucs = []
+    supports = []
+    fpr_dict = {}
+    tpr_dict = {}
+
+    if verbose:
+        print("\n" + "="*40)
+        print("WEIGHTED-AVERAGE ROC")
+        print("="*40)
+
+    for col in true.columns:
+        y_true = true[col].values
+        y_pred = pred[col].values
+        support = np.sum(y_true)
+        supports.append(support)
+
+        # --- CASE 1: y_true has only one class (no variation) ---
+        if len(np.unique(y_true)) < 2:
+            
+            # (i) both empty (True=0, Pred=0)
+            if np.all(y_true == 0) and np.all(y_pred == 0):
+                auc = 1.0
+                fpr_dict[col] = np.array([0.0, 1.0])
+                tpr_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 0 and PRED == 0 --> AUC = 1"
+            
+            # (ii) both full (True=1, Pred=1)
+            elif np.all(y_true == 1) and np.all(y_pred == 1):
+                auc = 1.0
+                fpr_dict[col] = np.array([0.0, 1.0])
+                tpr_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 1 and PRED == 1 --> AUC = 1"
+            
+            # (iii) True empty, Pred full
+            elif np.all(y_true == 0) and np.all(y_pred == 1):
+                auc = 0.0
+                fpr_dict[col] = np.array([0.0, 1.0])
+                tpr_dict[col] = np.array([1.0, 1.0])
+                msg = f"{col}: True == 0 and PRED == 1 --> AUC = 0"
+            
+            # (iv) True full, Pred empty
+            elif np.all(y_true == 1) and np.all(y_pred == 0):
+                auc = 0.0
+                fpr_dict[col] = np.array([0.0, 1.0])
+                tpr_dict[col] = np.array([0.0, 0.0])
+                msg = f"{col}: True == 1 and PRED == 0 --> AUC = 0"
+            
+            # (v) True constant (0 or 1), but PRED has probabilities (not 0/1)
+            elif len(np.unique(y_true)) == 1 and not np.all(np.isin(y_pred, [0, 1])):
+                auc = 0.5
+                fpr_dict[col] = np.array([0.0, 1.0])
+                tpr_dict[col] = np.array([0.0, 1.0])
+                true_val = int(y_true[0])
+                msg = f"{col}: True == {true_val} and PRED probabilistic --> AUC = 0.5"
+
+            # (vi) True all 1, Pred mixed (0/1)
+            elif np.all(y_true == 1) and np.any(y_pred == 0) and np.any(y_pred == 1):
+                auc = 1.0
+                fpr_dict[col] = np.array([0.0, 1.0])
+                tpr_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 1 but PRED == 0/1 --> AUC = 1"
+
+            # (vii) True all 0, Pred mixed (0/1)
+            elif np.all(y_true == 0) and np.any(y_pred == 0) and np.any(y_pred == 1):
+                auc = 0.0
+                fpr_dict[col] = np.array([0.0, 1.0])
+                tpr_dict[col] = np.array([0.0, 0.0])
+                msg = f"{col}: True == 0 but PRED == 0/1 --> AUC = 0"
+
+            # (viii) fallback
+            else:
+                auc = 0.5
+                fpr_dict[col] = np.array([0.0, 1.0])
+                tpr_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: Other special case --> AUC = 0.5"
+
+        # --- CASE 2: normal case ---
+        else:
+            try:
+                fpr, tpr, _ = metrics.roc_curve(y_true, y_pred)
+                auc = metrics.auc(fpr, tpr)
+                fpr_dict[col] = fpr
+                tpr_dict[col] = tpr
+                msg = f"{col}: Normal Case --> AUC={auc:.3f}"
+            except ValueError:
+                auc = 0.0
+                fpr_dict[col] = np.array([0.0, 1.0])
+                tpr_dict[col] = np.array([0.0, 0.0])
+                msg = f"{col}: ROC computation failed --> AUC=0"
+
+        aucs.append(auc)
+        if verbose:
+            print(msg)
+
+    # --- weights computation ---
+    supports = np.array(supports, dtype=float)
+    if np.sum(supports) == 0:
+        weights = np.ones_like(supports) / len(supports)
+    else:
+        weights = supports / np.sum(supports)
+
+    auc_weighted = float(np.nansum(np.array(aucs) * weights))
+
+    # --- detailed DataFrame ---
+    auc_df_detailed = pd.DataFrame({
+        "Label": true.columns,
+        "Support": supports,
+        "Weight": weights,
+        "AUC": aucs,
+        "FPR": [fpr_dict.get(col, np.array([])) for col in true.columns],
+        "TPR": [tpr_dict.get(col, np.array([])) for col in true.columns],
+    })
+
+    if verbose:
+        print("=" * 40)
+        print(f"Weighted ROC AUC: {auc_weighted:.4f}")
+        print("=" * 40)
+
+    return fpr_dict, tpr_dict, auc_weighted, auc_df_detailed
+
+```
+
+Testing with a real true and pred labels with special cases:
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-real/GnegativeGO-results-lcc/Split-3/y_true.csv")
+true
+```
+
+```{python}
+pred = pd.read_csv("~/AuprcRoc/data-real/GnegativeGO-results-lcc/Split-3/y_proba.csv")
+pred
+```
+
+```{python}
+roc_auc_score(true, pred)
+```
+
+```{python}
+roc_auc_score(true, pred, average='weighted')
+```
+
+```{python}
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+```{python}
+fpr_dict
+```
+
+
+```{python}
+tpr_dict
+```
+
+
+```{python}
+auc_weighted
+```
+
+
+```{python}
+auc_df_detailed
+```
+
+Testing the new function with TRUE == 0 AND PRED == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+Testing the new function with TRUE == 0 AND PRED == 1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_1.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_2.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+
+Testing the new function with TRUE == 0 AND PRED == 1/0s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_4.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+Testing the new function with TRUE == 0 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+
+Testing the new function with TRUE == 1 AND PRED == 1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_1.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+
+Testing the new function with TRUE == 1 AND PRED == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+
+Testing the new function with TRUE == 1 AND PRED == 0/1s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_2.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+
+Testing the new function with TRUE == 1 AND PRED == 0/1s
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_3.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+Testing the new function with TRUE == 1 AND PRED == 0/1
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_4.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+
+
+Testing the new function with TRUE == 1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_1.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_2.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+Testing the new function with TRUE == 0/1 AND PRED == probabilities
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_3.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_5.csv")
+fpr_dict, tpr_dict, auc_weighted, auc_df_detailed = robust_weighted_roc_auc(true, pred)
+```
+
+
+
+## 4. AUPRC
+
+
+Testing the new function with TRUE == 0 AND PRED == 0
+
+```{python}
+true = pd.read_csv("~/AuprcRoc/data-fake/true_0.csv")
+pred = pd.read_csv("~/AuprcRoc/data-fake/pred_0.csv")
+```
+
+Normal precision recall curve
+
+```{python}
+precision, recall, _ = metrics.precision_recall_curve(y_true, y_pred)
+```
+
+```{python}
+precision
+```
+
+```{python}
+recall
+```
+
+
+Normal average precision recall curve
+
+```{python}
+ap = metrics.average_precision_score(y_true, y_pred)
+ap
+```
+
+
+Auprc Macro 
+
+```{python}
+from sklearn import metrics
+import numpy as np
+import pandas as pd
+
+def robust_macro_auprc(true, pred, verbose=True):
+    """
+    Compute a robust macro-average Precision-Recall (AUPRC) with special cases handling.
+
+    --------------------------------------------------------------------------
+    Description
+    --------------------------------------------------------------------------
+    This function computes the macro-average Average Precision (AUPRC)
+    across multiple binary labels (multi-label classification).
+    It is designed to handle special cases where certain labels have no class
+    variation (all zeros or all ones), mixed binary predictions, or
+    probabilistic predictions with constant truth.
+    Each label’s AUPRC is computed independently, and the final macro-average
+    score is obtained as the unweighted mean across all labels.
+
+    --------------------------------------------------------------------------
+    Objective
+    --------------------------------------------------------------------------
+    To provide a stable, interpretable, and statistically robust computation
+    of macro-averaged AUPRC scores, even when the Precision–Recall curve
+    cannot be defined by standard metrics. This makes it suitable for
+    imbalanced multi-label datasets.
+
+    --------------------------------------------------------------------------
+    Parameters
+    --------------------------------------------------------------------------
+    true : pandas.DataFrame
+        Ground truth binary indicators (0 or 1) for each label column.
+
+    pred : pandas.DataFrame
+        Predicted scores or probabilities for each label column.
+        Can contain either binary values (0/1) or continuous probabilities [0, 1].
+
+    verbose : bool, default=True
+        If True, prints detailed information for each label and the macro results.
+
+    --------------------------------------------------------------------------
+    Returns
+    --------------------------------------------------------------------------
+    precision_dict : dict
+        A dictionary mapping each label to its computed precision values.
+
+    recall_dict : dict
+        A dictionary mapping each label to its computed recall values.
+
+    macro_ap : float
+        The unweighted mean of individual label Average Precision scores.
+
+    macro_ap_df : pandas.DataFrame
+        A DataFrame containing one row per label:
+            - "Label": label name
+            - "AUPRC": computed Average Precision value
+            - "Precision": array of precision values
+            - "Recall": array of recall values
+
+    --------------------------------------------------------------------------
+    Example
+    --------------------------------------------------------------------------
+    >>> import pandas as pd
+    >>> import numpy as np
+    >>> from sklearn.datasets import make_multilabel_classification
+
+    >>> X, Y = make_multilabel_classification(n_samples=100, n_features=10, n_classes=3)
+    >>> true = pd.DataFrame(Y, columns=["Label1", "Label2", "Label3"])
+    >>> pred = pd.DataFrame({
+    ...     "Label1": np.random.rand(100),
+    ...     "Label2": np.random.rand(100),
+    ...     "Label3": np.random.rand(100)
+    ... })
+
+    >>> precision_dict, recall_dict, macro_ap, macro_ap_df = robust_macro_average_precision(true, pred)
+    >>> print(macro_ap_df)
+           Label   AUPRC
+    0     Label1  0.734
+    1     Label2  0.681
+    2     Label3  0.702
+    """
+
+    aps = []
+    precision_dict = {}
+    recall_dict = {}
+
+    if verbose:
+        print("\n" + "="*40)
+        print("MACRO-AVERAGE PRECISION-RECALL (AUPRC)")
+        print("="*40)
+
+    for col in true.columns:
+        y_true = true[col].values
+        y_pred = pred[col].values
+
+        # --- CASE 1: y_true has only one class (no variation) ---
+        if len(np.unique(y_true)) < 2:
+            
+            # (i) both empty (True=0, Pred=0)
+            if np.all(y_true == 0) and np.all(y_pred == 0):
+                ap = 1.0
+                precision_dict[col] = np.array([1.0])
+                recall_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 0 and PRED == 0 --> AP = 1"
+
+            # (ii) both full (True=1, Pred=1)
+            elif np.all(y_true == 1) and np.all(y_pred == 1):
+                ap = 1.0
+                precision_dict[col] = np.array([1.0])
+                recall_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 1 and PRED == 1 --> AP = 1"
+
+            # (iii) True empty, Pred full
+            elif np.all(y_true == 0) and np.all(y_pred == 1):
+                ap = 0.0
+                precision_dict[col] = np.array([0.0])
+                recall_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 0 and PRED == 1 --> AP = 0"
+
+            # (iv) True full, Pred empty
+            elif np.all(y_true == 1) and np.all(y_pred == 0):
+                ap = 0.0
+                precision_dict[col] = np.array([0.0])
+                recall_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 1 and PRED == 0 --> AP = 0"
+
+            # (v) True constant, but PRED probabilistic
+            elif len(np.unique(y_true)) == 1 and not np.all(np.isin(y_pred, [0, 1])):
+                ap = 0.5
+                precision_dict[col] = np.array([0.5])
+                recall_dict[col] = np.array([0.0, 1.0])
+                true_val = int(y_true[0])
+                msg = f"{col}: True == {true_val} and PRED probabilistic --> AP = 0.5"
+
+            # (vi) True all 1, Pred mixed (0/1)
+            elif np.all(y_true == 1) and np.any(y_pred == 0) and np.any(y_pred == 1):
+                ap = 1.0
+                precision_dict[col] = np.array([1.0])
+                recall_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 1 but PRED == 0/1 --> AP = 1"
+
+            # (vii) True all 0, Pred mixed (0/1)
+            elif np.all(y_true == 0) and np.any(y_pred == 0) and np.any(y_pred == 1):
+                ap = 0.0
+                precision_dict[col] = np.array([0.0])
+                recall_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: True == 0 but PRED == 0/1 --> AP = 0"
+
+            # fallback
+            else:
+                ap = 0.5
+                precision_dict[col] = np.array([0.5])
+                recall_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: Other special case --> AP = 0.5"
+
+        # --- CASE 2: normal ---
+        else:
+            try:
+                precision, recall, _ = metrics.precision_recall_curve(y_true, y_pred)
+                ap = metrics.average_precision_score(y_true, y_pred)
+                precision_dict[col] = precision
+                recall_dict[col] = recall
+                msg = f"{col}: normal case → AP={ap:.3f}"
+            except ValueError:
+                ap = 0.0
+                precision_dict[col] = np.array([0.0])
+                recall_dict[col] = np.array([0.0, 1.0])
+                msg = f"{col}: PR computation failed → AP=0"
+
+        aps.append(ap)
+        if verbose:
+            print(msg)
+
+    macro_ap = np.mean(aps)
+
+    macro_ap_df = pd.DataFrame({
+        "Label": true.columns,
+        "AUPRC": aps,
+        "Precision": [precision_dict[col] for col in true.columns],
+        "Recall": [recall_dict[col] for col in true.columns],
+    })
+
+    if verbose:
+        print("=" * 40)
+        print(f"Macro Average Precision (AUPRC): {macro_ap:.4f}")
+        print("=" * 40)
+
+    return precision_dict, recall_dict, macro_ap, macro_ap_df
+```
+
+
+
+
+# REFERENCES
+
+[Auc](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.auc.html "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.auc.html")
+
+[Roc Curve](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_curve.html#sklearn.metrics.roc_curve "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_curve.html#sklearn.metrics.roc_curve")
+
+[Roc Auc Score](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html#sklearn.metrics.roc_auc_score "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html#sklearn.metrics.roc_auc_score")
+
+[Plot Roc](https://scikit-learn.org/stable/auto_examples/model_selection/plot_roc.html "https://scikit-learn.org/stable/auto_examples/model_selection/plot_roc.html")
+
+[Precision Recall Curve](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.precision_recall_curve.html#sklearn.metrics.precision_recall_curve)
+
+[Average Precision Score](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.average_precision_score.html#sklearn.metrics.average_precision_score "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.average_precision_score.html#sklearn.metrics.average_precision_score")
+
+<https://en.wikipedia.org/wiki/Confusion_matrix>
